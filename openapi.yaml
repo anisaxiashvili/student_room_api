@@ -1,0 +1,380 @@
+openapi: 3.0.3
+info:
+  title: Student-Room API
+  version: "1.0.0"
+  description: |
+    API for managing students and rooms.
+    - CRUD for students and rooms
+    - Find students by room
+    - Move student between rooms
+    - List filtering, sorting, pagination, and embedding via `include`
+servers:
+  - url: http://localhost:8000
+
+tags:
+  - name: Students
+  - name: Rooms
+
+components:
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, example: NOT_FOUND }
+        message: { type: string, example: Student not found }
+        details: { type: object, additionalProperties: true, example: { id: 123 } }
+        trace_id: { type: string, format: uuid }
+    Room:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer, example: 355 }
+        name: { type: string, example: "Room #355" }
+    Student:
+      type: object
+      required: [id, name, sex, room, birthday]
+      properties:
+        id: { type: integer, example: 3 }
+        name: { type: string, example: "Nathaniel Clark" }
+        sex: { type: string, enum: [M, F], example: F }
+        room: { type: integer, example: 355 }
+        birthday: { type: string, format: date-time, example: "2005-11-19T00:00:00Z" }
+        room_obj:
+          $ref: "#/components/schemas/Room"
+    StudentCreate:
+      type: object
+      required: [name, sex, room, birthday]
+      properties:
+        name: { type: string }
+        sex: { type: string, enum: [M, F] }
+        room: { type: integer }
+        birthday: { type: string, format: date-time }
+    StudentUpdate:
+      type: object
+      properties:
+        name: { type: string }
+        sex: { type: string, enum: [M, F] }
+        room: { type: integer }
+        birthday: { type: string, format: date-time }
+    MoveRequest:
+      type: object
+      required: [to_room]
+      properties:
+        to_room: { type: integer, example: 101 }
+
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100 }
+      description: Max items to return
+      example: 20
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0 }
+      description: Items to skip
+      example: 0
+    Sort:
+      name: sort
+      in: query
+      schema: { type: string, enum: [id, -id, name, -name, birthday, -birthday] }
+      description: Sort by field (prefix with `-` for desc)
+    Search:
+      name: search
+      in: query
+      schema: { type: string }
+      description: Case-insensitive substring search in name
+    Sex:
+      name: sex
+      in: query
+      schema: { type: string, enum: [M, F] }
+      description: Filter by sex
+    RoomId:
+      name: room_id
+      in: query
+      schema: { type: integer }
+      description: Filter by room id
+    Include:
+      name: include
+      in: query
+      schema: { type: string, enum: [room, students] }
+      description: Embed related objects in the response
+
+paths:
+  /students:
+    get:
+      tags: [Students]
+      summary: List students
+      parameters: [ $ref: "#/components/parameters/Limit",
+                    $ref: "#/components/parameters/Offset",
+                    $ref: "#/components/parameters/Sort",
+                    $ref: "#/components/parameters/Search",
+                    $ref: "#/components/parameters/Sex",
+                    $ref: "#/components/parameters/RoomId",
+                    $ref: "#/components/parameters/Include" ]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { type: integer }
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Student" }
+    post:
+      tags: [Students]
+      summary: Create a student
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StudentCreate" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Student" }
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /students/{id}:
+    get:
+      tags: [Students]
+      summary: Get a student by id
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+        - $ref: "#/components/parameters/Include"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Student" }
+        "404":
+          description: Student not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    patch:
+      tags: [Students]
+      summary: Update a student
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StudentUpdate" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Student" }
+        "404":
+          description: Student not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      tags: [Students]
+      summary: Delete a student
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /students/{id}/move:
+    patch:
+      tags: [Students]
+      summary: Move a student to another room
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MoveRequest" }
+      responses:
+        "200":
+          description: Moved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Student" }
+        "404":
+          description: Student or room not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: Conflict (same room or blocked by business rule)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /rooms:
+    get:
+      tags: [Rooms]
+      summary: List rooms
+      parameters: [ $ref: "#/components/parameters/Limit",
+                    $ref: "#/components/parameters/Offset",
+                    $ref: "#/components/parameters/Sort",
+                    $ref: "#/components/parameters/Search",
+                    $ref: "#/components/parameters/Include" ]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { type: integer }
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Room" }
+    post:
+      tags: [Rooms]
+      summary: Create a room
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Room" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Room" }
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /rooms/{id}:
+    get:
+      tags: [Rooms]
+      summary: Get a room by id
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+        - $ref: "#/components/parameters/Include"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Room" }
+        "404":
+          description: Room not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    patch:
+      tags: [Rooms]
+      summary: Update a room
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Room" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Room" }
+        "404":
+          description: Room not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      tags: [Rooms]
+      summary: Delete a room
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+        "409":
+          description: Conflict (room has students)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /rooms/{id}/students:
+    get:
+      tags: [Rooms]
+      summary: List all students in a room
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/Sex"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { type: integer }
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Student" }
+        "404":
+          description: Room not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
